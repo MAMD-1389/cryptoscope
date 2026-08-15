@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CryptoScope</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script id="tw-config">
+tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        background: '#050505',
+        surface: '#0a0a0a',
+        'surface-container-lowest': '#0a0a0a',
+        'surface-container-low': '#0e0f0f',
+        'surface-container': '#121212',
+        'surface-container-high': '#1a1a1a',
+        'surface-container-highest': '#232424',
+        'on-surface': '#e3e2e2',
+        'on-surface-variant': '#e0c0af',
+        'on-background': '#e3e2e2',
+        primary: '#ffb68c',
+        'primary-container': '#ff7800',
+        'on-primary-container': '#fff2e9',
+        secondary: '#c9c6c5',
+        'outline-variant': '#584235',
+        up: '#4ADE80',
+        down: '#F87171'
+      },
+      fontFamily: { display: ['Space Grotesk','sans-serif'], mono: ['JetBrains Mono','monospace'] }
+    }
+  }
+}
+</script>
+<style>
+  * { font-family:'Space Grotesk', sans-serif; }
+  .font-mono, .mono { font-family:'JetBrains Mono', monospace; }
+  body { background:#050505; -webkit-tap-highlight-color: transparent; }
+  ::-webkit-scrollbar{ display:none; } * { scrollbar-width:none; }
+
+  .glass{ background: rgba(18,18,18,0.75); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); border:1px solid rgba(255,255,255,0.05); }
+  .card{ background:#0f0f0f; border:1px solid rgba(255,255,255,0.05); transition: all .25s ease; }
+  .card:hover{ border-color: rgba(255,120,0,0.15); transform: translateY(-1px); }
+  .recessed{ background:#0a0a0a; border:1px solid rgba(255,255,255,.05); box-shadow: inset 0 2px 6px rgba(0,0,0,.6); }
+  .recessed:focus-within{ border-color:#ff7800; box-shadow: 0 0 0 3px rgba(255,120,0,.15); }
+  .chart-grid{ background-image: linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.03) 1px, transparent 1px); background-size: 32px 32px; }
+  .tap{ transition: transform .15s ease; } .tap:active{ transform: scale(.95); }
+  .glow{ box-shadow: 0 0 20px rgba(255,120,0,.25); }
+
+  .nav-item{ color:#6b6b6b; transition: color .2s ease, transform .15s ease; }
+  .nav-item.active{ color:#ff9d55; }
+  .nav-item:active{ transform: scale(.9); }
+  .chip{ font-size:11px; letter-spacing:.05em; padding:8px 14px; border-radius:12px; text-transform:uppercase; white-space:nowrap; transition: all .2s ease; }
+  .chip.active{ background:#ffb68c; color:#050505; font-weight:700; }
+  .chip:not(.active){ background:#121212; border:1px solid rgba(255,255,255,0.05); color:#e3e2e2; }
+  .chip:not(.active):hover{ background:#1a1a1a; }
+
+  .toggle{ appearance:none; width:42px; height:24px; border-radius:999px; background:#232424; position:relative; cursor:pointer; transition:.2s; border:1px solid rgba(255,255,255,.06); flex-shrink:0; }
+  .toggle:checked{ background:#ff7800; }
+  .toggle::after{ content:''; position:absolute; width:18px; height:18px; border-radius:999px; background:#e3e2e2; top:2px; left:2px; transition:.2s; }
+  .toggle:checked::after{ left:19px; }
+
+  .modal-overlay{ position:fixed; inset:0; background:rgba(0,0,0,.65); backdrop-filter: blur(6px); z-index:100; display:flex; align-items:flex-end; justify-content:center; opacity:0; pointer-events:none; transition:opacity .25s ease; }
+  .modal-overlay.open{ opacity:1; pointer-events:auto; }
+  @media(min-width:768px){ .modal-overlay{ align-items:center; } }
+  .modal-sheet{ transform: translateY(30px); transition: transform .25s ease; }
+  .modal-overlay.open .modal-sheet{ transform: translateY(0); }
+
+  .toast{ transition: all .35s cubic-bezier(.2,.8,.2,1); transform: translateY(140%); opacity:0; }
+  .toast.show{ transform: translateY(0); opacity:1; }
+
+  .view{ display:none; } .view.active{ display:block; animation: fade .3s ease; }
+  @keyframes fade{ from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:translateY(0);} }
+  @keyframes pulse{ 0%,100%{opacity:1;} 50%{opacity:.35;} }
+  .pulse-dot{ animation: pulse 2s cubic-bezier(.4,0,.6,1) infinite; }
+
+  input::placeholder{ color:#5a5a5a; }
+  input[type=number]::-webkit-outer-spin-button, input[type=number]::-webkit-inner-spin-button{ -webkit-appearance:none; margin:0; }
+  .reduce-motion, .reduce-motion *{ transition:none !important; animation:none !important; }
+</style>
+</head>
+<body class="text-on-background min-h-screen pb-28 select-none">
+
+<!-- Top Bar -->
+<header class="fixed top-0 w-full z-40 bg-surface/85 backdrop-blur-xl border-b border-white/5 flex items-center justify-between px-4 h-14">
+  <button onclick="openModal(searchModal(), initSearch)" class="w-10 h-10 flex items-center justify-center text-on-surface-variant hover:text-primary transition-colors tap">
+    <span class="material-symbols-outlined" style="font-size:22px;">search</span>
+  </button>
+  <span class="font-display font-bold tracking-tighter text-primary-container uppercase text-lg">CryptoScope</span>
+  <button onclick="openModal(settingsModal(), initSettings)" class="w-10 h-10 flex items-center justify-center text-on-surface-variant hover:text-primary transition-colors tap">
+    <span class="material-symbols-outlined" style="font-size:22px;">account_circle</span>
+  </button>
+</header>
+
+<main class="pt-20 px-4 md:px-8 max-w-6xl mx-auto">
+  <section id="view-markets" class="view active"></section>
+  <section id="view-discover" class="view"></section>
+  <section id="view-watchlist" class="view"></section>
+  <section id="view-alerts" class="view"></section>
+  <section id="view-coin" class="view"></section>
+</main>
+
+<!-- Bottom Nav -->
+<nav class="fixed bottom-0 w-full z-40 bg-surface/90 backdrop-blur-xl border-t border-white/5 flex justify-around items-center px-2 pt-2 pb-6">
+  <button data-nav="markets" onclick="switchView('markets')" class="nav-item flex flex-col items-center gap-1 w-16 py-1">
+    <span class="material-symbols-outlined" style="font-size:22px;">bar_chart</span>
+    <span class="text-[10px] font-mono uppercase">Markets</span>
+  </button>
+  <button data-nav="watchlist" onclick="switchView('watchlist')" class="nav-item flex flex-col items-center gap-1 w-16 py-1">
+    <span class="material-symbols-outlined" style="font-size:22px;">star</span>
+    <span class="text-[10px] font-mono uppercase">Watchlist</span>
+  </button>
+  <button data-nav="discover" onclick="switchView('discover')" class="nav-item flex flex-col items-center gap-1 w-16 py-1">
+    <span class="material-symbols-outlined" style="font-size:22px;">explore</span>
+    <span class="text-[10px] font-mono uppercase">Discover</span>
+  </button>
+  <button data-nav="alerts" onclick="switchView('alerts')" class="nav-item flex flex-col items-center gap-1 w-16 py-1 relative">
+    <span class="material-symbols-outlined" style="font-size:22px;">notifications</span>
+    <span id="alert-badge" class="absolute top-0 right-2 hidden w-2 h-2 rounded-full bg-primary-container pulse-dot"></span>
+    <span class="text-[10px] font-mono uppercase">Alerts</span>
+  </button>
+  <button onclick="openModal(settingsModal(), initSettings)" data-nav="settings" class="nav-item flex flex-col items-center gap-1 w-16 py-1">
+    <span class="material-symbols-outlined" style="font-size:22px;">settings</span>
+    <span class="text-[10px] font-mono uppercase">Settings</span>
+  </button>
+</nav>
+
+<div id="modal-root"></div>
+<div id="toast" class="toast fixed bottom-24 left-1/2 -translate-x-1/2 z-[200] glass rounded-xl px-5 py-3 flex items-center gap-3 max-w-[90vw]">
+  <span id="toast-icon" class="material-symbols-outlined text-up">check_circle</span>
+  <span id="toast-text" class="text-sm font-medium"></span>
+</div>
+
+<script>
+/* ============================= DATA ============================= */
+const COINS = {
+  btc:  { name:'Bitcoin',    symbol:'BTC',  icon:'₿', color:'#F7931A', category:'Layer 1', price:64230,     cap:'$1.2T',  vol:'$35.4B', dom:'52.4%', ath:73750, atl:65.53,  supply:19.6,  maxSupply:21 },
+  eth:  { name:'Ethereum',   symbol:'ETH',  icon:'Ξ', color:'#627EEA', category:'Layer 1', price:3450,      cap:'$415B',  vol:'$18.1B', dom:'17.8%', ath:4878,  atl:0.43,   supply:120.3, maxSupply:null },
+  sol:  { name:'Solana',     symbol:'SOL',  icon:'◎', color:'#14F195', category:'Layer 1', price:145,       cap:'$64.2B', vol:'$3.2B',  dom:'2.9%',  ath:260,   atl:0.5,    supply:448,   maxSupply:null },
+  bnb:  { name:'BNB',        symbol:'BNB',  icon:'B', color:'#F3BA2F', category:'Layer 1', price:580.45,    cap:'$89B',   vol:'$1.8B',  dom:'3.5%',  ath:686.31,atl:0.096,  supply:153,   maxSupply:200 },
+  matic:{ name:'Polygon',    symbol:'MATIC',icon:'P', color:'#8247E5', category:'Layer 2', price:0.85,      cap:'$8.4B',  vol:'$620M',  dom:'0.3%',  ath:2.92,  atl:0.003,  supply:9900,  maxSupply:10000 },
+  op:   { name:'Optimism',   symbol:'OP',   icon:'O', color:'#FF0420', category:'Layer 2', price:1.95,      cap:'$3.8B',  vol:'$140M',  dom:'0.14%', ath:4.85,  atl:0.4,    supply:1200,  maxSupply:4294 },
+  uni:  { name:'Uniswap',    symbol:'UNI',  icon:'U', color:'#FF007A', category:'DeFi',    price:11.20,     cap:'$6.7B',  vol:'$210M',  dom:'0.2%',  ath:44.9,  atl:1.03,   supply:600,   maxSupply:1000 },
+  ondo: { name:'Ondo',       symbol:'ONDO', icon:'O', color:'#4A6FF3', category:'DeFi',    price:0.854,     cap:'$2.9B',  vol:'$150M',  dom:'0.1%',  ath:1.31,  atl:0.05,   supply:3400,  maxSupply:10000 },
+  rndr: { name:'Render',     symbol:'RNDR', icon:'R', color:'#E63946', category:'AI',      price:8.40,      cap:'$3.3B',  vol:'$190M',  dom:'0.12%', ath:13.5,  atl:0.15,   supply:390,   maxSupply:536 },
+  fet:  { name:'Fetch.ai',   symbol:'FET',  icon:'F', color:'#6E56CF', category:'AI',      price:1.85,      cap:'$4.1B',  vol:'$310M',  dom:'0.15%', ath:3.4,   atl:0.036,  supply:2200,  maxSupply:2719 },
+  pepe: { name:'Pepe',       symbol:'PEPE', icon:'P', color:'#4CAF50', category:'Meme',    price:0.0000084, cap:'$7.8B',  vol:'$900M',  dom:'0.3%',  ath:0.0000282,atl:0.0000005,supply:420690000, maxSupply:420690000 },
+  doge: { name:'Dogecoin',   symbol:'DOGE', icon:'D', color:'#C2A633', category:'Meme',    price:0.154,     cap:'$22.6B', vol:'$1.1B',  dom:'0.9%',  ath:0.731, atl:0.00008,supply:146600, maxSupply:null },
+};
+const CATEGORIES = ['All','Layer 1','Layer 2','DeFi','AI','Meme'];
+const CURRENCIES = { USD:{symbol:'$', rate:1}, EUR:{symbol:'€', rate:0.92}, GBP:{symbol:'£', rate:0.79} };
+const STORAGE_KEY = 'cryptoscope-state-v1';
+
+let state = {
+  view: 'markets',
+  previousView: 'markets',
+  holdings: {},
+  watchlist: ['sol','eth','pepe','ondo'],
+  alerts: [
+    { id:1, coin:'btc', condition:'above', target:70000 },
+    { id:2, coin:'sol', condition:'below', target:130 },
+    { id:3, coin:'eth', condition:'above', target:4000 },
+  ],
+  settings: { currency:'USD', notifications:true, reduceMotion:false },
+  activity: [],
+  selectedCoin: 'sol',
+  chartRange: '1D',
+  chartType: 'candle',
+  showMA: false,
+  marketSearch: '',
+  activeCategory: 'All',
+  watchlistSort: 'name',
+  alertId: 4,
+};
+let nextToastTimer = null;
+
+Object.keys(COINS).forEach(c => {
+  COINS[c].hist = Array.from({length:30}, (_,i) => COINS[c].price * (1 + Math.sin(i/3 + c.length)*0.02 + (Math.random()-0.5)*0.012));
+  COINS[c].hist[COINS[c].hist.length-1] = COINS[c].price;
+  COINS[c].change = ((COINS[c].price - COINS[c].hist[0]) / COINS[c].hist[0]) * 100;
+});
+
+/* ============================= HELPERS ============================= */
+function fmtUSD(n, dec=2){
+  const cur = CURRENCIES[state.settings.currency] || CURRENCIES.USD;
+  const val = Number(n) * cur.rate;
+  const digits = Math.abs(val) < 1 && val !== 0 ? 8 : dec;
+  return cur.symbol + val.toLocaleString('en-US', {minimumFractionDigits:dec, maximumFractionDigits:digits});
+}
+function fmtCoin(n, dec=4){
+  return Number(n).toLocaleString('en-US', {minimumFractionDigits:0, maximumFractionDigits: Math.abs(n) < 0.01 && n !== 0 ? 8 : dec});
+}
+function changeColor(v){ return v >= 0 ? 'text-up' : 'text-down'; }
+function changeSign(v){ return (v>=0?'+':'') + v.toFixed(2) + '%'; }
+function toast(msg, ok=true){
+  const t = document.getElementById('toast');
+  document.getElementById('toast-icon').textContent = ok ? 'check_circle' : 'error';
+  document.getElementById('toast-icon').className = 'material-symbols-outlined ' + (ok ? 'text-up' : 'text-down');
+  document.getElementById('toast-text').textContent = msg;
+  t.classList.add('show');
+  clearTimeout(nextToastTimer);
+  nextToastTimer = setTimeout(()=> t.classList.remove('show'), 2600);
+}
+function sparkPath(hist, w=100, h=34){
+  const min = Math.min(...hist), max = Math.max(...hist);
+  const range = (max-min) || 1;
+  return hist.map((v,i) => {
+    const x = (i/(hist.length-1))*w, y = h - ((v-min)/range)*h;
+    return (i===0?'M':'L') + x.toFixed(1) + ',' + y.toFixed(1);
+  }).join(' ');
+}
+function areaPath(hist, w=100, h=34){ return sparkPath(hist,w,h) + ` L${w},${h} L0,${h} Z`; }
+function candles(hist){
+  const min = Math.min(...hist), max = Math.max(...hist), range = (max-min)||1;
+  return hist.slice(1).map((c,i) => {
+    const o = hist[i];
+    const hi = Math.max(o,c) + range*0.04*Math.random();
+    const lo = Math.min(o,c) - range*0.04*Math.random();
+    return { o, c, h:hi, l:lo, up: c >= o };
+  });
+}
+
+/* ============================= STORAGE BACKEND ============================= */
+async function persist(){
+  try{
+    if (!window.storage) return;
+    await window.storage.set(STORAGE_KEY, JSON.stringify({
+      holdings: state.holdings, watchlist: state.watchlist, alerts: state.alerts,
+      settings: state.settings, alertId: state.alertId
+    }), false);
+  } catch(e){ console.error('Save failed', e); }
+}
+async function loadPersisted(){
+  try{
+    if (!window.storage) return false;
+    const res = await window.storage.get(STORAGE_KEY, false);
+    if (res && res.value){
+      const saved = JSON.parse(res.value);
+      if (saved.holdings) state.holdings = saved.holdings;
+      if (saved.watchlist) state.watchlist = saved.watchlist;
+      if (saved.alerts) state.alerts = saved.alerts;
+      if (saved.settings) state.settings = Object.assign(state.settings, saved.settings);
+      if (saved.alertId) state.alertId = saved.alertId;
+      return true;
+    }
+  } catch(e){ /* no saved state yet */ }
+  return false;
+}
+
+/* ============================= NAV ============================= */
+function switchView(v){
+  state.view = v;
+  document.querySelectorAll('.view').forEach(el => el.classList.remove('active'));
+  document.getElementById('view-'+v).classList.add('active');
+  document.querySelectorAll('.nav-item').forEach(el => el.classList.toggle('active', el.dataset.nav === v));
+  renderAll();
+  window.scrollTo({top:0, behavior:'instant'});
+}
+function openCoin(id){
+  if (state.view !== 'coin') state.previousView = state.view;
+  state.selectedCoin = id;
+  switchView('coin');
+}
+function goBack(){ switchView(state.previousView || 'markets'); }
+
+/* ============================= RENDER: MARKETS ============================= */
+function renderMarkets(){
+  const el = document.getElementById('view-markets');
+  const q = state.marketSearch.trim().toLowerCase();
+  const list = Object.entries(COINS).filter(([id,c]) =>
+    (state.activeCategory === 'All' || c.category === state.activeCategory) &&
+    (!q || c.name.toLowerCase().includes(q) || c.symbol.toLowerCase().includes(q))
+  );
+  const gainer = Object.entries(COINS).slice().sort((a,b)=>b[1].change-a[1].change)[0];
+  const btcDom = ((COINS.btc.price * COINS.btc.supply) / Object.values(COINS).reduce((s,c)=> s + c.price*c.supply, 0) * 100).toFixed(1);
+
+  el.innerHTML = `
+    <section class="grid grid-cols-2 gap-3 mb-5">
+      <div class="card rounded-xl p-3 flex flex-col gap-1">
+        <span class="text-[10px] font-mono text-on-surface-variant uppercase tracking-wider">Global MCap</span>
+        <span class="font-mono text-base">$2.48T</span>
+        <span class="font-mono text-[11px] text-up">+1.2%</span>
+      </div>
+      <div class="card rounded-xl p-3 flex flex-col gap-1">
+        <span class="text-[10px] font-mono text-on-surface-variant uppercase tracking-wider">24h Volume</span>
+        <span class="font-mono text-base">$84.2B</span>
+        <span class="font-mono text-[11px] text-down">-4.5%</span>
+      </div>
+      <div class="card rounded-xl p-3 flex flex-col gap-1">
+        <span class="text-[10px] font-mono text-on-surface-variant uppercase tracking-wider">BTC Dominance</span>
+        <span class="font-mono text-base">${btcDom}%</span>
+        <div class="w-full h-1 bg-surface-container-highest rounded-full mt-1 overflow-hidden"><div class="h-full bg-primary-container" style="width:${btcDom}%"></div></div>
+      </div>
+      <div class="card rounded-xl p-3 flex flex-col gap-1 relative overflow-hidden">
+        <div class="absolute -right-3 -bottom-3 opacity-15"><span class="material-symbols-outlined text-[56px] text-primary-container">local_fire_department</span></div>
+        <span class="text-[10px] font-mono text-on-surface-variant uppercase tracking-wider">Fear &amp; Greed</span>
+        <div class="flex items-baseline gap-2"><span class="font-display text-xl font-bold text-primary-container">72</span><span class="text-[10px] font-mono text-primary-container uppercase">Greed</span></div>
+      </div>
+    </section>
+
+    <div class="recessed rounded-xl flex items-center px-4 py-3 mb-4">
+      <span class="material-symbols-outlined text-on-surface-variant opacity-60 mr-2" style="font-size:20px;">search</span>
+      <input id="markets-search" oninput="onMarketsSearch(this.value)" value="${state.marketSearch}" placeholder="Search assets, sectors, or pairs..." class="bg-transparent border-none outline-none w-full text-sm placeholder:text-on-surface-variant/40">
+    </div>
+
+    <div class="flex gap-2 overflow-x-auto pb-1 mb-5">
+      ${CATEGORIES.map(cat => `<button onclick="setCategory('${cat}')" class="chip ${state.activeCategory===cat?'active':''}">${cat}</button>`).join('')}
+    </div>
+
+    <h2 class="text-[11px] font-mono text-on-surface-variant uppercase tracking-widest pl-2 border-l-2 border-primary-container mb-3">Live Markets</h2>
+    <div class="flex flex-col gap-2 mb-6">
+      ${list.length ? list.map(([id,c]) => marketRow(id,c)).join('') : emptyState('search_off','No assets match your filters')}
+    </div>
+
+    <h2 class="text-[11px] font-mono text-on-surface-variant uppercase tracking-widest pl-2 border-l-2 border-primary-container mb-3">Trending</h2>
+    <div class="flex overflow-x-auto gap-3 pb-2 -mx-4 px-4">
+      ${Object.entries(COINS).sort((a,b)=>b[1].change-a[1].change).slice(0,6).map(([id,c]) => trendingCard(id,c)).join('')}
+    </div>
+
+    <p class="text-center text-[10px] font-mono text-on-surface-variant/40 mt-8 mb-2">Top mover today: ${gainer[1].symbol} ${changeSign(gainer[1].change)}</p>
+  `;
+}
+function onMarketsSearch(v){
+  state.marketSearch = v;
+  renderMarkets();
+  const inp = document.getElementById('markets-search');
+  inp.focus(); inp.setSelectionRange(v.length, v.length);
+}
+function setCategory(cat){ state.activeCategory = cat; renderMarkets(); }
+function marketRow(id,c){
+  const starred = state.watchlist.includes(id);
+  return `<div class="card rounded-xl p-3 flex items-center justify-between cursor-pointer tap" onclick="openCoin('${id}')">
+    <div class="flex items-center gap-3 w-2/5">
+      <div class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm shrink-0" style="background:${c.color}22; color:${c.color}; border:1px solid ${c.color}55;">${c.icon}</div>
+      <div class="min-w-0">
+        <div class="font-mono font-bold text-sm">${c.symbol}</div>
+        <div class="text-[10px] text-on-surface-variant uppercase truncate">${c.name}</div>
+      </div>
+    </div>
+    <div class="w-1/5 h-8 hidden sm:block">
+      <svg class="w-full h-full" viewBox="0 0 100 34" preserveAspectRatio="none"><path d="${sparkPath(c.hist)}" fill="none" stroke="${c.change>=0?'#4ADE80':'#F87171'}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
+    </div>
+    <div class="flex flex-col items-end w-2/5">
+      <span class="font-mono text-sm">${fmtUSD(c.price)}</span>
+      <span class="font-mono text-[10px] mt-1 px-1.5 py-0.5 rounded ${c.change>=0?'bg-up/20 text-up':'bg-down/20 text-down'}">${changeSign(c.change)}</span>
+    </div>
+    <button onclick="event.stopPropagation(); toggleWatchlist('${id}')" class="ml-2 text-on-surface-variant hover:text-primary transition-colors tap shrink-0">
+      <span class="material-symbols-outlined" style="font-size:20px; font-variation-settings:'FILL' ${starred?1:0};">star</span>
+    </button>
+  </div>`;
+}
+function trendingCard(id,c){
+  return `<div onclick="openCoin('${id}')" class="card rounded-xl p-3 min-w-[130px] flex flex-col gap-2 cursor-pointer tap shrink-0">
+    <div class="flex items-center gap-2">
+      <div class="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-mono font-bold" style="background:${c.color}22; color:${c.color};">${c.icon}</div>
+      <span class="font-mono font-bold text-sm">${c.symbol}</span>
+    </div>
+    <span class="font-mono text-xs">${fmtUSD(c.price)}</span>
+    <span class="font-mono text-[10px] ${changeColor(c.change)}">${changeSign(c.change)}</span>
+  </div>`;
+}
+function emptyState(icon,text){
+  return `<div class="flex flex-col items-center justify-center py-10 text-on-surface-variant gap-2">
+    <span class="material-symbols-outlined opacity-30" style="font-size:26px;">${icon}</span>
+    <span class="text-xs text-center">${text}</span>
+  </div>`;
+}
+
+/* ============================= RENDER: DISCOVER ============================= */
+function renderDiscover(){
+  const el = document.getElementById('view-discover');
+  el.innerHTML = `
+    <h1 class="font-display text-xl font-bold mb-4">Discover by Category</h1>
+    <div class="flex gap-2 overflow-x-auto pb-1 mb-5">
+      ${CATEGORIES.map(cat => `<button onclick="setDiscoverCategory('${cat}')" class="chip ${state.activeCategory===cat?'active':''}">${cat}</button>`).join('')}
+    </div>
+    <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
+      ${Object.entries(COINS).filter(([,c]) => state.activeCategory==='All' || c.category===state.activeCategory).map(([id,c]) => `
+        <div onclick="openCoin('${id}')" class="card rounded-xl p-4 flex flex-col gap-3 cursor-pointer tap">
+          <div class="flex items-center justify-between">
+            <div class="w-10 h-10 rounded-full flex items-center justify-center font-bold" style="background:${c.color}22; color:${c.color}; border:1px solid ${c.color}55;">${c.icon}</div>
+            <span class="text-[9px] font-mono uppercase text-on-surface-variant border border-outline-variant/30 rounded-full px-2 py-0.5">${c.category}</span>
+          </div>
+          <div>
+            <div class="font-mono font-bold text-sm">${c.symbol}</div>
+            <div class="text-[11px] text-on-surface-variant">${c.name}</div>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="font-mono text-sm">${fmtUSD(c.price)}</span>
+            <span class="font-mono text-[11px] ${changeColor(c.change)}">${changeSign(c.change)}</span>
+          </div>
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+function setDiscoverCategory(cat){ state.activeCategory = cat; renderDiscover(); }
+
+/* ============================= RENDER: WATCHLIST ============================= */
+function renderWatchlist(){
+  const el = document.getElementById('view-watchlist');
+  let entries = state.watchlist.map(id => [id, COINS[id]]).filter(([,c]) => c);
+  const sortLabels = { name:'Name', price:'Price', change:'Change' };
+  if (state.watchlistSort === 'name') entries.sort((a,b)=>a[1].name.localeCompare(b[1].name));
+  if (state.watchlistSort === 'price') entries.sort((a,b)=>b[1].price-a[1].price);
+  if (state.watchlistSort === 'change') entries.sort((a,b)=>b[1].change-a[1].change);
+
+  el.innerHTML = `
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-[11px] font-mono text-on-surface-variant uppercase tracking-widest">Your Watchlist</h2>
+      <button onclick="cycleSort()" class="text-on-surface-variant hover:text-primary transition-colors flex items-center gap-1 text-[11px] font-mono uppercase tap">
+        Sort: ${sortLabels[state.watchlistSort]} <span class="material-symbols-outlined" style="font-size:15px;">sort</span>
+      </button>
+    </div>
+    <div class="flex flex-col gap-2 mb-8">
+      ${entries.length ? entries.map(([id,c]) => watchlistRow(id,c)).join('') : emptyState('star_border','Nothing here yet — star a coin from Markets or Discover')}
+    </div>
+  `;
+}
+function watchlistRow(id,c){
+  return `<div class="card rounded-xl p-3 flex items-center justify-between">
+    <div onclick="openCoin('${id}')" class="flex items-center gap-3 cursor-pointer flex-1 tap">
+      <div class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm" style="background:${c.color}22; color:${c.color}; border:1px solid ${c.color}55;">${c.icon}</div>
+      <div>
+        <div class="font-mono text-sm">${c.name}</div>
+        <div class="text-[11px] text-on-surface-variant">Vol: ${c.vol}</div>
+      </div>
+    </div>
+    <div class="flex flex-col items-end mr-3">
+      <span class="font-mono text-sm">${fmtUSD(c.price)}</span>
+      <span class="font-mono text-[11px] mt-1 px-1.5 py-0.5 rounded ${c.change>=0?'bg-up/20 text-up':'bg-down/20 text-down'}">${changeSign(c.change)}</span>
+    </div>
+    <button onclick="toggleWatchlist('${id}')" class="w-9 h-9 rounded-full flex items-center justify-center text-on-surface-variant hover:text-down hover:bg-down/10 transition-colors tap">
+      <span class="material-symbols-outlined" style="font-size:19px;">delete</span>
+    </button>
+  </div>`;
+}
+function cycleSort(){
+  const order = ['name','price','change'];
+  state.watchlistSort = order[(order.indexOf(state.watchlistSort)+1) % order.length];
+  renderWatchlist();
+}
+function toggleWatchlist(id){
+  const i = state.watchlist.indexOf(id);
+  if (i >= 0){ state.watchlist.splice(i,1); toast(`${COINS[id].symbol} removed from watchlist`); }
+  else { state.watchlist.push(id); toast(`${COINS[id].symbol} added to watchlist`); }
+  persist();
+  renderAll();
+}
+
+/* ============================= RENDER: ALERTS ============================= */
+function alertStatus(a){
+  const price = COINS[a.coin].price;
+  const triggered = a.condition === 'above' ? price >= a.target : price <= a.target;
+  return { price, triggered };
+}
+function renderAlerts(){
+  const el = document.getElementById('view-alerts');
+  el.innerHTML = `
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-[11px] font-mono text-on-surface-variant uppercase tracking-widest">Active Alerts</h2>
+      <button onclick="openModal(alertModal(), initAlertModal)" class="bg-primary-container text-on-primary-container px-3 py-1.5 rounded-lg text-[11px] font-mono uppercase flex items-center gap-1 hover:opacity-90 transition-opacity tap">
+        <span class="material-symbols-outlined" style="font-size:14px;">add</span> Create
+      </button>
+    </div>
+    <div class="flex flex-col gap-2">
+      ${state.alerts.length ? state.alerts.map(alertRow).join('') : emptyState('notifications_off','No alerts set — create one to get notified')}
+    </div>
+  `;
+  updateAlertBadge();
+}
+function alertRow(a){
+  const c = COINS[a.coin];
+  const { price, triggered } = alertStatus(a);
+  if (triggered){
+    return `<div class="rounded-xl p-3 border border-primary-container/50 bg-primary-container/10 flex items-center justify-between relative overflow-hidden">
+      <div class="absolute left-0 top-0 bottom-0 w-1 bg-primary-container"></div>
+      <div class="flex items-center gap-3 pl-2">
+        <div class="relative flex h-2.5 w-2.5"><span class="pulse-dot absolute inline-flex h-full w-full rounded-full bg-primary-container opacity-75"></span><span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-primary-container"></span></div>
+        <div class="flex flex-col">
+          <span class="font-mono text-sm text-primary-container font-bold">${c.symbol} ${a.condition==='above'?'&gt;':'&lt;'} ${fmtUSD(a.target)}</span>
+          <span class="text-[11px] text-on-surface-variant">Target reached — now ${fmtUSD(price)}</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-1">
+        <button onclick="editAlert(${a.id})" class="w-8 h-8 flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors tap"><span class="material-symbols-outlined" style="font-size:17px;">edit</span></button>
+        <button onclick="deleteAlert(${a.id})" class="w-8 h-8 flex items-center justify-center text-on-surface-variant hover:text-down transition-colors tap"><span class="material-symbols-outlined" style="font-size:18px;">close</span></button>
+      </div>
+    </div>`;
+  }
+  return `<div class="card rounded-xl p-3 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-2 h-2 rounded-full bg-surface-container-highest"></div>
+      <div class="flex flex-col">
+        <span class="font-mono text-sm">${c.symbol} ${a.condition==='above'?'&gt;':'&lt;'} ${fmtUSD(a.target)}</span>
+        <span class="text-[11px] text-on-surface-variant">Current: ${fmtUSD(price)}</span>
+      </div>
+    </div>
+    <div class="flex items-center gap-1">
+      <button onclick="editAlert(${a.id})" class="w-8 h-8 flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors tap"><span class="material-symbols-outlined" style="font-size:17px;">edit</span></button>
+      <button onclick="deleteAlert(${a.id})" class="w-8 h-8 flex items-center justify-center text-on-surface-variant hover:text-down transition-colors tap"><span class="material-symbols-outlined" style="font-size:18px;">close</span></button>
+    </div>
+  </div>`;
+}
+function updateAlertBadge(){
+  const anyTriggered = state.alerts.some(a => alertStatus(a).triggered);
+  document.getElementById('alert-badge').classList.toggle('hidden', !anyTriggered);
+}
+function deleteAlert(id){
+  state.alerts = state.alerts.filter(a => a.id !== id);
+  toast('Alert removed');
+  persist();
+  renderAll();
+}
+function editAlert(id){
+  const a = state.alerts.find(x => x.id === id);
+  openModal(alertModal(a), () => initAlertModal(a));
+}
+
+/* ============================= RENDER: COIN DETAIL ============================= */
+function renderCoin(){
+  const id = state.selectedCoin;
+  const c = COINS[id];
+  const starred = state.watchlist.includes(id);
+  const held = state.holdings[id] || 0;
+  const ranges = ['1H','4H','1D','1W','1M','1Y'];
+  const el = document.getElementById('view-coin');
+  el.innerHTML = `
+    <div class="flex items-center justify-between mb-4">
+      <button onclick="goBack()" class="flex items-center gap-1.5 text-on-surface-variant text-sm tap"><span class="material-symbols-outlined" style="font-size:19px;">arrow_back</span> Back</button>
+      <button onclick="toggleWatchlist('${id}')" class="text-on-surface-variant hover:text-primary transition-colors tap">
+        <span class="material-symbols-outlined" style="font-size:22px; font-variation-settings:'FILL' ${starred?1:0};">star</span>
+      </button>
+    </div>
+
+    <section class="flex flex-col items-center md:items-start mb-5">
+      <div class="text-primary text-[11px] font-mono uppercase tracking-widest mb-2 flex items-center gap-2">
+        <span class="w-1.5 h-1.5 rounded-full bg-primary pulse-dot"></span> Live Market
+      </div>
+      <div class="flex items-center gap-3 mb-1">
+        <div class="w-10 h-10 rounded-full flex items-center justify-center font-bold text-lg" style="background:${c.color}22; color:${c.color}; border:1px solid ${c.color}55;">${c.icon}</div>
+        <h2 class="font-display text-3xl font-bold tracking-tight">${fmtUSD(c.price)}</h2>
+      </div>
+      <div class="flex items-center gap-2 bg-surface-container px-3 py-1.5 rounded-full border border-outline-variant/20">
+        <span class="material-symbols-outlined text-[15px] ${changeColor(c.change)}">${c.change>=0?'trending_up':'trending_down'}</span>
+        <span class="font-mono text-xs ${changeColor(c.change)}">${changeSign(c.change)} · ${c.name} (${c.symbol})</span>
+      </div>
+    </section>
+
+    <section class="glass rounded-xl overflow-hidden mb-5">
+      <div class="flex flex-wrap justify-between items-center p-3 border-b border-white/5 gap-3">
+        <div class="flex gap-1 overflow-x-auto">
+          ${ranges.map(r => `<button onclick="setRange('${r}')" class="px-3 py-1.5 rounded-lg font-mono text-xs ${state.chartRange===r?'bg-surface-container-high text-primary':'text-on-surface-variant hover:bg-white/5'} transition-colors">${r}</button>`).join('')}
+        </div>
+        <div class="flex items-center gap-1">
+          <button onclick="toggleMA()" title="Moving average" class="w-8 h-8 flex items-center justify-center rounded-lg ${state.showMA?'text-primary bg-primary-container/10':'text-on-surface-variant'} hover:bg-white/5 transition-colors tap">
+            <span class="material-symbols-outlined" style="font-size:18px;">ssid_chart</span>
+          </button>
+          <button onclick="toggleChartType()" title="Chart type" class="w-8 h-8 flex items-center justify-center rounded-lg ${state.chartType==='candle'?'text-primary bg-primary-container/10':'text-on-surface-variant'} hover:bg-white/5 transition-colors tap">
+            <span class="material-symbols-outlined" style="font-size:18px;">candlestick_chart</span>
+          </button>
+        </div>
+      </div>
+      <div class="h-[280px] md:h-[360px] w-full chart-grid relative p-3">
+        ${renderChart(c)}
+      </div>
+    </section>
+
+    <section class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
+      ${statCard('pie_chart','Market Cap', c.cap)}
+      ${statCard('bar_chart','Vol (24h)', c.vol)}
+      ${statCard('toll','Circulating', fmtCoin(c.supply,1)+'M '+c.symbol)}
+      ${statCard('flag','All-Time High', fmtUSD(c.ath), `${(((c.price-c.ath)/c.ath)*100).toFixed(1)}% from ATH`)}
+    </section>
+
+    ${held > 0 ? `<section class="glass rounded-xl p-4 mb-5 flex items-center justify-between">
+      <span class="text-sm text-on-surface-variant">Your Holdings</span>
+      <span class="font-mono text-sm">${fmtCoin(held)} ${c.symbol} (${fmtUSD(held*c.price)})</span>
+    </section>` : ''}
+
+    <div class="h-24"></div>
+    <div class="fixed bottom-24 left-0 w-full px-4 z-30 flex justify-center pointer-events-none">
+      <div class="w-full max-w-md bg-surface-container-lowest/80 backdrop-blur-2xl border border-outline-variant/20 rounded-full p-2 flex justify-between gap-2 shadow-[0_-10px_30px_rgba(0,0,0,.5)] pointer-events-auto">
+        <button onclick="openModal(buyModal('${id}'), initBuy)" class="flex-1 bg-primary-container text-on-primary-container font-mono text-xs py-3.5 rounded-full glow tap flex justify-center items-center gap-2 uppercase"><span class="material-symbols-outlined" style="font-size:16px;">shopping_cart</span> Buy</button>
+        <button onclick="openModal(sellModal('${id}'), initSell)" class="flex-1 bg-surface-container-high text-on-surface font-mono text-xs py-3.5 rounded-full border border-outline-variant/30 tap flex justify-center items-center gap-2 uppercase"><span class="material-symbols-outlined" style="font-size:16px;">sell</span> Sell</button>
+        <button onclick="openModal(swapModal('${id}'), initSwap)" class="flex-1 bg-surface-container text-on-surface font-mono text-xs py-3.5 rounded-full border border-outline-variant/30 tap flex justify-center items-center gap-2 uppercase"><span class="material-symbols-outlined" style="font-size:16px;">swap_calls</span> Swap</button>
+      </div>
+    </div>
+  `;
+}
+function statCard(icon,label,value,sub){
+  return `<div class="card rounded-xl p-3.5 flex flex-col gap-2">
+    <span class="text-[10px] font-mono text-on-surface-variant uppercase flex items-center gap-1"><span class="material-symbols-outlined" style="font-size:14px;">${icon}</span>${label}</span>
+    <span class="font-mono text-sm">${value}</span>
+    ${sub ? `<span class="text-[10px] font-mono text-down">${sub}</span>` : ''}
+  </div>`;
+}
+function renderChart(c){
+  const w=100, h=100;
+  if (state.chartType === 'line'){
+    return `<svg class="w-full h-full" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+      <defs><linearGradient id="cg" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="${c.color}" stop-opacity=".3"/><stop offset="100%" stop-color="${c.color}" stop-opacity="0"/></linearGradient></defs>
+      <path d="${areaPath(c.hist,w,h)}" fill="url(#cg)"/>
+      <path d="${sparkPath(c.hist,w,h)}" fill="none" stroke="${c.color}" stroke-width="1.2" vector-effect="non-scaling-stroke"/>
+      ${state.showMA ? `<path d="${sparkPath(movingAvg(c.hist,5),w,h)}" fill="none" stroke="#ffffff88" stroke-width="1" stroke-dasharray="3,2" vector-effect="non-scaling-stroke"/>` : ''}
+    </svg>`;
+  }
+  const cs = candles(c.hist);
+  const all = cs.flatMap(k => [k.h,k.l]);
+  const min = Math.min(...all), max = Math.max(...all), range = (max-min)||1;
+  const bw = w/cs.length;
+  const y = v => h - ((v-min)/range)*h;
+  const bars = cs.map((k,i) => {
+    const x = i*bw + bw*0.2;
+    const bodyW = bw*0.6;
+    const yTop = y(Math.max(k.o,k.c));
+    const yBot = y(Math.min(k.o,k.c));
+    const color = k.up ? '#4ADE80' : '#F87171';
+    return `<line x1="${x+bodyW/2}" y1="${y(k.h)}" x2="${x+bodyW/2}" y2="${y(k.l)}" stroke="${color}" stroke-width="0.4"/>
+      <rect x="${x}" y="${Math.min(yTop,yBot)}" width="${bodyW}" height="${Math.max(Math.abs(yTop-yBot),0.6)}" fill="${color}"/>`;
+  }).join('');
+  return `<svg class="w-full h-full" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+    ${bars}
+    ${state.showMA ? `<path d="${sparkPath(movingAvg(c.hist,5),w,h)}" fill="none" stroke="#ffb68c" stroke-width="1" vector-effect="non-scaling-stroke"/>` : ''}
+  </svg>`;
+}
+function movingAvg(hist, window){
+  return hist.map((_,i,arr) => {
+    const start = Math.max(0,i-window+1);
+    const slice = arr.slice(start,i+1);
+    return slice.reduce((a,b)=>a+b,0)/slice.length;
+  });
+}
+function setRange(r){
+  state.chartRange = r;
+  const spread = { '1H':0.004,'4H':0.01,'1D':0.02,'1W':0.06,'1M':0.15,'1Y':0.45 }[r];
+  const c = COINS[state.selectedCoin];
+  c.hist = Array.from({length:30}, (_,i) => c.price * (1 + Math.sin(i/2.5)*spread*0.6 + (Math.random()-0.5)*spread));
+  c.hist[c.hist.length-1] = c.price;
+  renderCoin();
+}
+function toggleMA(){ state.showMA = !state.showMA; renderCoin(); }
+function toggleChartType(){ state.chartType = state.chartType === 'candle' ? 'line' : 'candle'; renderCoin(); }
+
+/* ============================= MODALS (shared shell) ============================= */
+function openModal(html, init){
+  const root = document.getElementById('modal-root');
+  root.innerHTML = `<div class="modal-overlay" id="overlay" onclick="if(event.target.id==='overlay')closeModal()">
+    <div class="modal-sheet glass w-full md:max-w-md rounded-t-3xl md:rounded-2xl p-6 max-h-[85vh] overflow-y-auto">${html}</div>
+  </div>`;
+  requestAnimationFrame(() => document.getElementById('overlay').classList.add('open'));
+  if (typeof init === 'function') init();
+}
+function closeModal(){
+  const overlay = document.getElementById('overlay');
+  if (!overlay) return;
+  overlay.classList.remove('open');
+  setTimeout(() => document.getElementById('modal-root').innerHTML = '', 250);
+}
+function modalHeader(title){
+  return `<div class="flex items-center justify-between mb-5">
+    <h3 class="font-display text-lg font-bold">${title}</h3>
+    <button onclick="closeModal()" class="w-8 h-8 rounded-full hover:bg-white/5 flex items-center justify-center tap"><span class="material-symbols-outlined" style="font-size:20px;">close</span></button>
+  </div>`;
+}
+function coinSelect(id, selected){
+  return `<select id="${id}" class="recessed rounded-xl px-3 py-2.5 text-sm font-mono outline-none">
+    ${Object.keys(COINS).map(c => `<option value="${c}" ${c===selected?'selected':''}>${COINS[c].symbol}</option>`).join('')}
+  </select>`;
+}
+
+/* ---- SEARCH ---- */
+function searchModal(){
+  return `${modalHeader('Search')}
+  <div class="recessed rounded-xl flex items-center px-4 py-3 mb-4">
+    <span class="material-symbols-outlined text-on-surface-variant opacity-60 mr-2" style="font-size:20px;">search</span>
+    <input id="modal-search" oninput="filterSearch(this.value)" placeholder="Search assets, sectors, or pairs..." class="bg-transparent border-none outline-none w-full text-sm">
+  </div>
+  <div id="search-results" class="flex flex-col gap-2 max-h-[50vh] overflow-y-auto"></div>`;
+}
+function initSearch(){
+  document.getElementById('modal-search').focus();
+  filterSearch('');
+}
+function filterSearch(q){
+  q = q.trim().toLowerCase();
+  const results = Object.entries(COINS).filter(([id,c]) => !q || c.name.toLowerCase().includes(q) || c.symbol.toLowerCase().includes(q)).slice(0,8);
+  document.getElementById('search-results').innerHTML = results.length ? results.map(([id,c]) => `
+    <div onclick="closeModal(); openCoin('${id}')" class="flex items-center justify-between p-2.5 rounded-lg hover:bg-white/5 cursor-pointer tap">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs" style="background:${c.color}22; color:${c.color};">${c.icon}</div>
+        <div><div class="font-mono text-sm">${c.symbol}</div><div class="text-[11px] text-on-surface-variant">${c.name}</div></div>
+      </div>
+      <span class="font-mono text-xs">${fmtUSD(c.price)}</span>
+    </div>`).join('') : emptyState('search_off','No matches');
+}
+
+/* ---- BUY / SELL / SWAP ---- */
+function buyModal(preset){
+  return `${modalHeader('Buy Crypto')}
+  <p class="text-xs text-on-surface-variant mb-4 leading-relaxed">Demo mode — no real payment is processed.</p>
+  <div class="flex flex-col gap-4">
+    <div><label class="text-xs text-on-surface-variant mb-1.5 block">Coin</label>${coinSelect('buy-coin', preset||'btc')}</div>
+    <div><label class="text-xs text-on-surface-variant mb-1.5 block">Amount (USD)</label><div class="recessed rounded-xl px-3 py-2.5"><input id="buy-usd" type="number" placeholder="100" oninput="updateBuy()" class="bg-transparent outline-none w-full text-sm font-mono"></div></div>
+    <div id="buy-estimate" class="text-xs text-on-surface-variant"></div>
+    <button onclick="doBuy()" class="mt-2 py-3.5 rounded-xl font-bold text-sm tap" style="background:linear-gradient(145deg,#ffb68c,#ff7800); color:#3a1600;">Buy</button>
+  </div>`;
+}
+function initBuy(){ const s=document.getElementById('buy-coin'); s.onchange=updateBuy; updateBuy(); }
+function updateBuy(){
+  const c = document.getElementById('buy-coin').value;
+  const usd = parseFloat(document.getElementById('buy-usd').value) || 0;
+  document.getElementById('buy-estimate').textContent = usd ? `Estimated receive: ${fmtCoin(usd/COINS[c].price)} ${COINS[c].symbol}` : '';
+}
+function doBuy(){
+  const c = document.getElementById('buy-coin').value;
+  const usd = parseFloat(document.getElementById('buy-usd').value);
+  if (!usd || usd <= 0) return toast('Enter a valid amount.', false);
+  const amt = usd / COINS[c].price;
+  state.holdings[c] = (state.holdings[c]||0) + amt;
+  closeModal();
+  toast(`${fmtCoin(amt)} ${COINS[c].symbol} purchased`);
+  persist();
+  renderAll();
+}
+function sellModal(preset){
+  return `${modalHeader('Sell Crypto')}
+  <div class="flex flex-col gap-4">
+    <div><label class="text-xs text-on-surface-variant mb-1.5 block">Coin</label>${coinSelect('sell-coin', preset||'btc')}</div>
+    <div><label class="text-xs text-on-surface-variant mb-1.5 block">Amount</label>
+      <div class="recessed rounded-xl px-3 py-2.5 flex items-center justify-between">
+        <input id="sell-amount" type="number" placeholder="0.00" oninput="updateSell()" class="bg-transparent outline-none w-full text-sm font-mono">
+        <button onclick="document.getElementById('sell-amount').value = state.holdings[document.getElementById('sell-coin').value] || 0; updateSell();" class="text-[11px] text-primary shrink-0 ml-2">Max</button>
+      </div>
+      <div id="sell-balance-hint" class="text-[11px] text-on-surface-variant mt-1.5"></div>
+    </div>
+    <div id="sell-estimate" class="text-xs text-on-surface-variant"></div>
+    <div id="sell-error" class="text-xs text-down hidden"></div>
+    <button onclick="doSell()" class="mt-2 py-3.5 rounded-xl font-bold text-sm tap bg-surface-container-high border border-outline-variant/30">Sell</button>
+  </div>`;
+}
+function initSell(){ const s=document.getElementById('sell-coin'); s.onchange=updateSell; updateSell(); }
+function updateSell(){
+  const c = document.getElementById('sell-coin').value;
+  const amt = parseFloat(document.getElementById('sell-amount').value) || 0;
+  document.getElementById('sell-balance-hint').textContent = `Balance: ${fmtCoin(state.holdings[c]||0)} ${COINS[c].symbol}`;
+  document.getElementById('sell-estimate').textContent = amt ? `Estimated proceeds: ${fmtUSD(amt*COINS[c].price)}` : '';
+}
+function doSell(){
+  const c = document.getElementById('sell-coin').value;
+  const amt = parseFloat(document.getElementById('sell-amount').value);
+  const err = document.getElementById('sell-error');
+  const show = m => { err.textContent = m; err.classList.remove('hidden'); };
+  if (!amt || amt <= 0) return show('Enter a valid amount.');
+  if (amt > (state.holdings[c]||0)) return show('Insufficient balance.');
+  state.holdings[c] -= amt;
+  closeModal();
+  toast(`${fmtCoin(amt)} ${COINS[c].symbol} sold for ${fmtUSD(amt*COINS[c].price)}`);
+  persist();
+  renderAll();
+}
+function swapModal(preset){
+  const from = preset || 'eth', to = preset === 'sol' ? 'eth' : 'sol';
+  return `${modalHeader('Swap Crypto')}
+  <div class="flex flex-col gap-3">
+    <div class="recessed rounded-xl p-4">
+      <div class="flex justify-between mb-2"><span class="text-xs text-on-surface-variant">From</span><span id="swap-from-bal" class="text-xs font-mono text-on-surface-variant"></span></div>
+      <div class="flex items-center justify-between gap-3"><input id="swap-from-amount" type="number" placeholder="0.00" oninput="updateSwap()" class="bg-transparent outline-none text-xl font-mono w-full">${coinSelect('swap-from-coin', from)}</div>
+    </div>
+    <div class="flex justify-center -my-1 z-10 relative"><button onclick="flipSwap()" class="w-9 h-9 rounded-full bg-surface-container-high border border-white/10 flex items-center justify-center tap"><span class="material-symbols-outlined" style="font-size:18px;">swap_vert</span></button></div>
+    <div class="recessed rounded-xl p-4">
+      <div class="flex justify-between mb-2"><span class="text-xs text-on-surface-variant">To</span><span id="swap-to-bal" class="text-xs font-mono text-on-surface-variant"></span></div>
+      <div class="flex items-center justify-between gap-3"><input id="swap-to-amount" type="text" disabled placeholder="0.00" class="bg-transparent outline-none text-xl font-mono w-full text-on-surface-variant">${coinSelect('swap-to-coin', to)}</div>
+    </div>
+    <div id="swap-rate" class="text-[11px] text-on-surface-variant text-center mt-1"></div>
+    <div id="swap-error" class="text-xs text-down hidden"></div>
+    <button onclick="doSwap()" class="mt-2 py-3.5 rounded-xl font-bold text-sm tap" style="background:linear-gradient(145deg,#ffb68c,#ff7800); color:#3a1600;">Swap</button>
+  </div>`;
+}
+function initSwap(){
+  const f=document.getElementById('swap-from-coin'), t=document.getElementById('swap-to-coin');
+  f.onchange = updateSwap; t.onchange = updateSwap; updateSwap();
+}
+function flipSwap(){
+  const f=document.getElementById('swap-from-coin'), t=document.getElementById('swap-to-coin');
+  const tmp=f.value; f.value=t.value; t.value=tmp; updateSwap();
+}
+function updateSwap(){
+  const f=document.getElementById('swap-from-coin').value, t=document.getElementById('swap-to-coin').value;
+  const amt = parseFloat(document.getElementById('swap-from-amount').value) || 0;
+  const rate = COINS[f].price / COINS[t].price;
+  const out = amt*rate*0.997;
+  document.getElementById('swap-to-amount').value = out ? fmtCoin(out) : '';
+  document.getElementById('swap-rate').textContent = `1 ${COINS[f].symbol} ≈ ${fmtCoin(rate)} ${COINS[t].symbol} · 0.3% fee`;
+  document.getElementById('swap-from-bal').textContent = `Balance: ${fmtCoin(state.holdings[f]||0)}`;
+  document.getElementById('swap-to-bal').textContent = `Balance: ${fmtCoin(state.holdings[t]||0)}`;
+}
+function doSwap(){
+  const f=document.getElementById('swap-from-coin').value, t=document.getElementById('swap-to-coin').value;
+  const amt = parseFloat(document.getElementById('swap-from-amount').value);
+  const err = document.getElementById('swap-error');
+  const show = m => { err.textContent=m; err.classList.remove('hidden'); };
+  if (f===t) return show('Coins must be different.');
+  if (!amt || amt<=0) return show('Enter a valid amount.');
+  if (amt > (state.holdings[f]||0)) return show('Insufficient balance.');
+  const rate = COINS[f].price/COINS[t].price;
+  const out = amt*rate*0.997;
+  state.holdings[f] -= amt;
+  state.holdings[t] = (state.holdings[t]||0) + out;
+  closeModal();
+  toast(`Swapped ${COINS[f].symbol} for ${COINS[t].symbol}`);
+  persist();
+  renderAll();
+}
+
+/* ---- ALERTS MODAL ---- */
+function alertModal(existing){
+  return `${modalHeader(existing ? 'Edit Alert' : 'Create Alert')}
+  <div class="flex flex-col gap-4">
+    <div><label class="text-xs text-on-surface-variant mb-1.5 block">Coin</label>${coinSelect('alert-coin', existing ? existing.coin : 'btc')}</div>
+    <div>
+      <label class="text-xs text-on-surface-variant mb-1.5 block">Condition</label>
+      <div class="flex gap-2">
+        <button id="cond-above" onclick="setCond('above')" class="flex-1 py-2.5 rounded-xl text-sm font-mono border border-outline-variant/30">Price above</button>
+        <button id="cond-below" onclick="setCond('below')" class="flex-1 py-2.5 rounded-xl text-sm font-mono border border-outline-variant/30">Price below</button>
+      </div>
+    </div>
+    <div><label class="text-xs text-on-surface-variant mb-1.5 block">Target Price (USD)</label><div class="recessed rounded-xl px-3 py-2.5"><input id="alert-target" type="number" placeholder="70000" value="${existing?existing.target:''}" class="bg-transparent outline-none w-full text-sm font-mono"></div></div>
+    <div id="alert-error" class="text-xs text-down hidden"></div>
+    <button onclick="saveAlert(${existing ? existing.id : 'null'})" class="mt-2 py-3.5 rounded-xl font-bold text-sm tap" style="background:linear-gradient(145deg,#ffb68c,#ff7800); color:#3a1600;">${existing ? 'Save Changes' : 'Create Alert'}</button>
+    ${existing ? `<button onclick="deleteAlert(${existing.id}); closeModal();" class="text-xs text-down text-center">Delete this alert</button>` : ''}
+  </div>`;
+}
+let selectedCondition = 'above';
+function initAlertModal(existing){
+  selectedCondition = existing ? existing.condition : 'above';
+  paintCond();
+  document.getElementById('alert-coin').onchange = () => {};
+}
+function setCond(c){ selectedCondition = c; paintCond(); }
+function paintCond(){
+  const above = document.getElementById('cond-above'), below = document.getElementById('cond-below');
+  above.className = 'flex-1 py-2.5 rounded-xl text-sm font-mono border ' + (selectedCondition==='above' ? 'border-primary-container bg-primary-container/10 text-primary' : 'border-outline-variant/30 text-on-surface-variant');
+  below.className = 'flex-1 py-2.5 rounded-xl text-sm font-mono border ' + (selectedCondition==='below' ? 'border-primary-container bg-primary-container/10 text-primary' : 'border-outline-variant/30 text-on-surface-variant');
+}
+function saveAlert(existingId){
+  const coin = document.getElementById('alert-coin').value;
+  const target = parseFloat(document.getElementById('alert-target').value);
+  const err = document.getElementById('alert-error');
+  if (!target || target <= 0){ err.textContent = 'Enter a valid target price.'; err.classList.remove('hidden'); return; }
+  if (existingId){
+    const a = state.alerts.find(x => x.id === existingId);
+    a.coin = coin; a.condition = selectedCondition; a.target = target;
+    toast('Alert updated');
+  } else {
+    state.alerts.push({ id: state.alertId++, coin, condition: selectedCondition, target });
+    toast('Alert created');
+  }
+  closeModal();
+  persist();
+  renderAll();
+}
+
+/* ---- SETTINGS ---- */
+function settingsModal(){
+  const cur = state.settings.currency;
+  return `${modalHeader('Settings')}
+  <div class="flex flex-col gap-1">
+    <div class="flex items-center justify-between py-3 border-b border-white/5">
+      <div class="flex items-center gap-3"><span class="material-symbols-outlined text-on-surface-variant" style="font-size:20px;">payments</span><span class="text-sm">Currency</span></div>
+      <select id="settings-currency" class="recessed rounded-lg px-2.5 py-1.5 text-xs font-mono outline-none">${Object.keys(CURRENCIES).map(k=>`<option value="${k}" ${k===cur?'selected':''}>${k}</option>`).join('')}</select>
+    </div>
+    <div class="flex items-center justify-between py-3 border-b border-white/5">
+      <div class="flex items-center gap-3"><span class="material-symbols-outlined text-on-surface-variant" style="font-size:20px;">notifications</span><div><div class="text-sm">Notifications</div><div class="text-[11px] text-on-surface-variant">Alert triggers &amp; activity</div></div></div>
+      <input type="checkbox" class="toggle" id="settings-notifications" ${state.settings.notifications?'checked':''}>
+    </div>
+    <div class="flex items-center justify-between py-3 border-b border-white/5">
+      <div class="flex items-center gap-3"><span class="material-symbols-outlined text-on-surface-variant" style="font-size:20px;">motion_photos_off</span><div><div class="text-sm">Reduce Motion</div><div class="text-[11px] text-on-surface-variant">Turn off animations</div></div></div>
+      <input type="checkbox" class="toggle" id="settings-reduce-motion" ${state.settings.reduceMotion?'checked':''}>
+    </div>
+    <button onclick="clearData()" class="flex items-center justify-between py-3 border-b border-white/5 tap">
+      <div class="flex items-center gap-3"><span class="material-symbols-outlined text-down" style="font-size:20px;">delete_sweep</span><span class="text-sm text-down">Reset saved data</span></div>
+    </button>
+    <button onclick="window.location.href='mailto:support@cryptoscope.app'" class="flex items-center justify-between py-3 tap">
+      <div class="flex items-center gap-3"><span class="material-symbols-outlined text-on-surface-variant" style="font-size:20px;">help</span><span class="text-sm">Support</span></div>
+      <span class="text-[11px] text-on-surface-variant">support@cryptoscope.app</span>
+    </button>
+  </div>
+  <div class="text-center mt-6 pt-4 border-t border-white/5">
+    <span class="text-[11px] font-mono text-on-surface-variant/60">Design by Rokan Code</span>
+  </div>`;
+}
+function initSettings(){
+  const curSel = document.getElementById('settings-currency');
+  const notif = document.getElementById('settings-notifications');
+  const motion = document.getElementById('settings-reduce-motion');
+  curSel.onchange = e => { state.settings.currency = e.target.value; toast(`Currency set to ${e.target.value}`); persist(); renderAll(); };
+  notif.onchange = e => { state.settings.notifications = e.target.checked; toast(e.target.checked?'Notifications enabled':'Notifications disabled'); persist(); };
+  motion.onchange = e => { state.settings.reduceMotion = e.target.checked; document.documentElement.classList.toggle('reduce-motion', e.target.checked); toast(e.target.checked?'Reduced motion on':'Reduced motion off'); persist(); };
+}
+async function clearData(){
+  try{ if (window.storage) await window.storage.delete(STORAGE_KEY, false); } catch(e){}
+  state.holdings = {}; state.watchlist = ['sol','eth','pepe','ondo'];
+  state.alerts = [{ id:1, coin:'btc', condition:'above', target:70000 }];
+  state.alertId = 2;
+  state.settings = { currency:'USD', notifications:true, reduceMotion:false };
+  document.documentElement.classList.remove('reduce-motion');
+  closeModal();
+  toast('Saved data cleared');
+  renderAll();
+}
+
+/* ============================= LIVE PRICE SIMULATION ============================= */
+let lastTriggered = new Set();
+function tickPrices(){
+  Object.values(COINS).forEach(c => {
+    const drift = (Math.random()-0.5) * 0.006;
+    c.price = Math.max(0.0000001, c.price * (1+drift));
+    c.hist.push(c.price);
+    if (c.hist.length > 30) c.hist.shift();
+    c.change = ((c.price - c.hist[0]) / c.hist[0]) * 100;
+  });
+  if (state.settings.notifications){
+    state.alerts.forEach(a => {
+      const { triggered } = alertStatus(a);
+      if (triggered && !lastTriggered.has(a.id)){
+        toast(`${COINS[a.coin].symbol} ${a.condition==='above'?'crossed above':'crossed below'} ${fmtUSD(a.target)}`);
+        lastTriggered.add(a.id);
+      } else if (!triggered && lastTriggered.has(a.id)){
+        lastTriggered.delete(a.id);
+      }
+    });
+  }
+  renderAll();
+}
+
+/* ============================= MASTER RENDER ============================= */
+function renderAll(){
+  if (state.view === 'markets') renderMarkets();
+  if (state.view === 'discover') renderDiscover();
+  if (state.view === 'watchlist') renderWatchlist();
+  if (state.view === 'alerts') renderAlerts();
+  if (state.view === 'coin') renderCoin();
+  updateAlertBadge();
+}
+
+/* ============================= INIT ============================= */
+(async function init(){
+  const restored = await loadPersisted();
+  document.documentElement.classList.toggle('reduce-motion', state.settings.reduceMotion);
+  renderAll();
+  if (restored) toast('Welcome back — your data was restored');
+  setInterval(tickPrices, 4000);
+})();
+</script>
+</body>
+</html>
